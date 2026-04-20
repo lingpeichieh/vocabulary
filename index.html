@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>英文單字與字根學習卡 (136題)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; background-color: #FFFFFF; color: #1F1F1F; overflow-x: hidden; touch-action: manipulation; }
+        .card-container { perspective: 1000px; width: 100%; max-width: 450px; height: 320px; position: relative; }
+        .card-inner {
+            position: relative; width: 100%; height: 100%; text-align: center;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d; cursor: pointer;
+        }
+        .card-inner.is-flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 2rem; border-radius: 1.5rem; border: 1px solid #E5E7EB;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04);
+        }
+        .card-front { background-color: #F9FAFB; }
+        .card-back { background-color: #F0F7FF; transform: rotateY(180deg); color: #1A56DB; }
+        
+        .feedback-overlay {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 8rem; font-weight: bold; z-index: 50; pointer-events: none;
+            opacity: 0; transform: scale(0.5);
+        }
+        .animate-feedback { animation: feedbackPop 0.5s ease-out forwards; }
+        @keyframes feedbackPop {
+            0% { opacity: 0; transform: scale(0.4); }
+            30% { opacity: 0.9; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1.3); }
+        }
+
+        .badge {
+            position: absolute; top: 1rem; right: 1rem; width: 28px; height: 28px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold; opacity: 0; transition: all 0.3s;
+        }
+        .badge.show { opacity: 1; }
+        .badge-correct { background-color: #DCFCE7; color: #16A34A; }
+        .badge-wrong { background-color: #FEE2E2; color: #DC2626; }
+        .badge-skipped { background-color: #F3F4F6; color: #6B7280; }
+
+        .btn-circle {
+            width: 64px; height: 64px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; transition: all 0.2s;
+            border: 1px solid #E5E7EB; background: white;
+        }
+        .btn-circle:active { transform: scale(0.9); background: #F3F4F6; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-10 px-6">
+
+    <div class="w-full max-w-[450px] space-y-4">
+        <div class="flex justify-between items-end">
+            <div>
+                <span id="current-mode" class="text-[10px] font-black text-blue-500 uppercase tracking-widest block mb-1">精進模式</span>
+                <span class="text-2xl font-bold tracking-tighter" id="counter">1 / --</span>
+            </div>
+            <div class="flex gap-1.5">
+                <div class="text-center px-2">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">學會</p>
+                    <p id="learned-stat" class="font-bold text-green-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">不熟</p>
+                    <p id="wrong-stat" class="font-bold text-red-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">跳過</p>
+                    <p id="skip-stat" class="font-bold text-gray-500">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+            <div id="progress-fill" class="h-full bg-black transition-all duration-500" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <div class="card-container">
+        <div id="feedback" class="feedback-overlay"></div>
+        <div id="card" class="card-inner">
+            <div class="card-face card-front">
+                <div id="badge-front" class="badge"></div>
+                <span class="text-[12px] font-black text-gray-300 uppercase tracking-widest mb-6">Question</span>
+                <p id="question" class="text-xl font-medium leading-snug text-gray-800 px-4"></p>
+            </div>
+            <div class="card-face card-back">
+                <span class="text-[12px] font-black text-blue-300 uppercase tracking-widest mb-6">Answer</span>
+                <p id="answer" class="text-xl font-bold px-4"></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[450px] flex flex-col items-center gap-8">
+        <div class="flex items-center gap-6">
+            <button id="mark-wrong" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            
+            <button id="mark-skip" class="flex flex-col items-center group">
+                <div class="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center bg-gray-50 group-active:scale-95 transition-all">
+                    <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                </div>
+                <span class="text-[12px] font-black text-gray-400 mt-2 tracking-tighter">SKIP</span>
+            </button>
+
+            <button id="mark-correct" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            </button>
+        </div>
+        
+        <div class="flex gap-4 items-center text-[12px] font-black text-gray-300 uppercase tracking-widest">
+            <button id="prev" class="hover:text-black">PREV</button>
+            <button id="shuffle" class="hover:text-blue-600 border-x px-4">SHUFFLE</button>
+            <button id="restart" class="hover:text-red-500 border-r pr-4">RESET</button>
+            <button id="next" class="hover:text-black">NEXT</button>
+        </div>
+    </div>
+
+    <script>
+        const allData = [
+            ["字根 a- 或 ac- 的核心意涵通常與什麼形狀或性質有關？", "「牛角」、「尖端」或「刺」。"],
+            ["請寫出代表「撲克牌 A、佼佼者」的英文單字（含詞性）。", "ace (n.) [也可作 (adj.) 第一流的]。"],
+            ["醫學上常見的「粉刺」英文單字為何？", "acne (n.)。"],
+            ["形容詞「酸的」英文單字為何？", "acid (adj.)。"],
+            ["請翻譯片語：「酸雨」。", "acid rain"],
+            ["單字 ache 指的是哪一種性質的「疼痛」？", "持續性的疼痛 (n.) (v.)。"],
+            ["請翻譯單字：stomachache。", "胃痛 (n.)。"],
+            ["形容詞「尖銳的、劇烈的、急性的」英文單字為何？", "acute (adj.)。"],
+            ["形容詞「精準的」英文單字為何？", "accurate (adj.)。"],
+            ["單字 accuracy 的詞性與中文意思為何？", "名詞 (n.)，意為「精準；精確」。"],
+            ["請寫出源自「尖刺」概念的「針灸」之英文單字。", "acupuncture (n.)。"],
+            ["中醫所說的「穴道」英文片語為何？", "acupuncture point"],
+            ["字根 act- 或 ag- 通常表示什麼含義？", "「行動」或「做事」。"],
+            ["形容詞「活躍的；積極的」英文單字為何？", "active (adj.)。"],
+            ["名詞「活動」的英文單字為何？", "activity (n.)。"],
+            ["名詞「行動；動作」的英文單字為何？", "action (n.)。"],
+            ["動詞「使活動起來；使活潑；活化」的英文單字為何？", "activate (v.)。"],
+            ["單字 agent 在商務上代表什麼意思？", "仲介；代理人 (n.)。"],
+            ["單字 agency 在商業機構中代表什麼意思？", "代辦處；代理機構 (n.)。"],
+            ["請翻譯片語：「旅行社」。", "travel agency"],
+            ["字根 arg/ang/arc/anc 通常包含哪些概念？", "角、拱形、對抗、前面或統治。"],
+            ["名詞「角（度）」的英文單字為何？", "angle (n.)。"],
+            ["單字 arch 的中文意思為何？", "拱門；拱形 (n.)。"],
+            ["名詞「建築師」的英文單字為何？", "architect (n.)。"],
+            ["結合 matri-（母親）與 arch（統治）的單字 matriarchy 意指什麼？", "母系社會 (n.)。"],
+            ["結合 patri-（父親）與 arch（統治）的單字 patriarchy 意指什麼？", "父系社會 (n.)。"],
+            ["介系詞 against 的核心中文含義為何？", "對抗 (prep.)。"],
+            ["動詞「爭論」的英文單字為何？", "argue (v.)。"],
+            ["名詞「爭論；辯證」的英文單字為何？", "argument (n.)。"],
+            ["在對抗或打架前會感到「焦慮的」，該單字的英文為何？", "anxious (adj.)。"],
+            ["單字 anxiety 的字尾 -iety 相當於哪一種詞性結尾？", "名詞結尾 (n.)，意指「焦慮」。"],
+            ["字根 aqua- 代表什麼物質？", "「水」。"],
+            ["結合 aqua 與字尾 -um（地方）的單字 aquarium 意思為何？", "水族館 (n.)。"],
+            ["名詞「液體」的英文單字為何？", "liquid (n.) [iqui 源自 aqua]。"],
+            ["單字 liquor 意指哪一種特殊的液體？", "烈酒 (n.) [iquo 源自 aqua]。"],
+            ["單字 equal 是如何從 aqua（水面）演變而來的？", "水面是平的，引申為「平等的；相等的 (adj.)」。"],
+            ["名詞「平等」的英文單字為何？", "equality (n.)。"],
+            ["結合 equi-（相等）與 val（價值）的單字 equivalent 意思為何？", "相等的；相等的事物 (adj.) (n.)。"],
+            ["字根 alt- 代表什麼含義？", "「高」，相當於 tall 或 high。"],
+            ["單字 adult（大人）中的 ult 是哪個字根的變體？", "alt- (高)，意指長高的人。"],
+            ["結合 alt- 與抽象名詞結尾 -tude 的單字 altitude 意思為何？", "高度 (n.)。"],
+            ["名詞「態度」的英文單字為何？", "attitude (n.)。"],
+            ["名詞「才能；天資」的英文單字為何？", "aptitude (n.)。"],
+            ["在古代通常蓋在高處的「祭壇」英文單字為何？", "altar (n.)。"],
+            ["請翻譯片語：lead sb. to the altar。", "與...結婚"],
+            ["字根 aud 代表哪一種感官？", "「聽」。"],
+            ["名詞「聽眾；觀眾」的英文單字為何？", "audience (n.)。"],
+            ["動詞「旁聽」的英文單字為何？", "audit (v.) [由 aud (聽) + it (去) 組成]。"],
+            ["指演員發聲試聽或試鏡的英文單字為何？", "audition (n.)。"],
+            ["結合 audi-（聽）與 vis-（看）的形容詞 audio-visual 意思為何？", "視聽的 (adj.)。"],
+            ["請翻譯片語：「視聽教室」。", "audio-visual room"],
+            ["字根 astro- 相當於英文哪一個單字？", "star (星星)。"],
+            ["由 astro-（星）與 nau（航行）組成的「太空人」英文為何？", "astronaut (n.)。"],
+            ["單字 astrology 指的是研究星星的哪一種學問？", "占星學 (n.) [由星星的解釋引申為星座]。"],
+            ["單字 astronomy 指的是哪一門科學？", "天文學 (n.) [研究星星名字的學科]。"],
+            ["名詞「小行星」或形容詞「星狀的」之英文單字為何？", "asteroid (n.) (adj.)。"],
+            ["單字 disaster（災難）字面上的「星星位置錯誤」是指什麼？", "古人認為星星位置錯誤 (dis- 錯誤) 預示災難降臨。"],
+            ["字根 aero 通常指什麼？", "空氣；空中 (相當於 air)。"],
+            ["名詞「有氧運動」的英文單字為何？", "aerobics (n.) [由 aero (空氣) 與 bio (生命) 組成]。"],
+            ["指飛機或直升機等「飛行器」的英文單字為何？", "aircraft (n.)。"],
+            ["名詞「航空郵件」的英文單字為何？", "airmail (n.)。"],
+            ["字根 auto- 代表什麼含義？", "自我 (相當於 self)。"],
+            ["形容詞「自動的」英文單字為何？", "automatic (adj.)。"],
+            ["名詞「汽車」的英文單字為何？", "automobile (n.) [不需人力、自己會移動的]。"],
+            ["單字 autobiography 由哪三個字根組成，意指「自傳」？", "auto- (自我)、bio- (生命)、graph- (書寫)。"],
+            ["名詞「傳記」的英文單字為何？", "biography (n.)。"],
+            ["名詞「自閉（症）」的英文單字為何？", "autism (n.)。"],
+            ["字根 ami 代表什麼含義？", "「愛」。"],
+            ["形容詞「可愛的；親切的」英文單字為何？", "amiable (adj.) [由 ami (愛) + able (能...) 組成]。"],
+            ["單字 amateur（業餘者）的字源由來為何？", "因「喜愛」而從事某事的人 [ama = ami]。"],
+            ["字根 anti- 表示什麼概念？", "對抗 (相當於 against) 或相反。"],
+            ["形容詞「防毒的」英文單字為何？", "anti-virus (adj.)。"],
+            ["形容詞「反社會的」英文單字為何？", "anti-social (adj.)。"],
+            ["單字 antipathy（反感）中的 path 代表什麼意思？", "feel (感覺)，即「相反的感覺」。"],
+            ["名詞「解藥」的英文單字為何？", "antidote (n.) [dote = dose 藥劑]。"],
+            ["單字 Antarctic 是如何組成的？", "ant- (相反) + arctic (北極)，意指「南極」。"],
+            ["名詞「反派角色」的英文單字為何？", "antagonist (n.) [由 anti- (相反) + agon (演) + ist (人) 組成]。"],
+            ["字首 ante- 代表什麼位置或時間？", "「在...之前」或「先前」。"],
+            ["單字 antecedent 指的是什麼？", "先前的 (adj.) 或 [文法上] 先行詞 (n.)。"],
+            ["形容詞「前面的」英文單字為何？", "anterior (adj.)。"],
+            ["單字 antique 的意思是「古董」，其字首 ant- 源自什麼？", "ante- (在...之前/年代久遠)。"],
+            ["形容詞「古代的」英文單字為何？", "ancient (adj.) [字源與 ante- 相同]。"],
+            ["名詞「祖先」的英文單字為何？", "ancestor (n.) [由 an- (在前面) + ces- (走) 組成]。"],
+            ["字首 ab- 表示什麼含義？", "分離；離開；否定。"],
+            ["形容詞「反常的；不正常的」英文單字為何？", "abnormal (adj.)。"],
+            ["單字 absence（缺席）字面上的意思是「離開現場」，其現場的對應單字為何？", "scene [sence = scene 現場]。"],
+            ["動詞「濫用；虐待」的英文單字為何？", "abuse (v.)。"],
+            ["請翻譯片語：「藥物濫用」。", "drug abuse"],
+            ["形容詞「抽象的」之英文單字為何？", "abstract (adj.) [由 ab- (離開) + tract (拉) 組成]。"],
+            ["字根 anim- 相當於英文哪一個字？", "breath (氣息/呼吸)，引申為「會動的生命」。"],
+            ["名詞「動物」的英文單字為何？", "animal (n.)。"],
+            ["名詞「動畫」的英文單字為何？", "animation (n.)。"],
+            ["副詞 unanimously 的中文含義為何？", "無異議地；全體一致地 [由 uni (聯合) 與 ani (生命) 組成]。"],
+            ["字首 ad- 具有哪些功能？", "表示方向「往...」或具有「強調」語氣。"],
+            ["動詞「使適應」的英文單字為何？", "adapt (v.)。"],
+            ["形容詞「適當的」之英文單字為何？", "adequate (adj.) [由 ad- + equa (平/水) 組成]。"],
+            ["動詞「調整」的英文單字為何？", "adjust (v.) [由 ad- + just (公正) 組成]。"],
+            ["動詞「向前；進階」的英文單字為何？", "advance (v.) [van = front 前]。"],
+            ["請翻譯片語：「事前」。", "in advance"],
+            ["動詞「建議；給忠告」的英文單字為何？", "advise (v.) [vis = 看]。"],
+            ["單字 advisor 意指大學中的哪一種身分？", "指導教授 (n.)。"],
+            ["當 ad- 後面碰到子音（如 c）產生「同化作用」後，例如 access，具有什麼作用？", "具有「強調」的作用。"],
+            ["動詞「進入；接近」的英文單字為何？", "access (v.)。"],
+            ["動詞「陪伴」的英文單字為何？", "accompany (v.) [源自 company (陪伴)]。"],
+            ["單字 company（陪伴）中的 pan 代表什麼物質？", "麵包 (pan) [共同吃麵包即為陪伴]。"],
+            ["名詞「腔調」的英文單字為何？", "accent (n.) [cent = chant 唱歌]。"],
+            ["動詞「提供住宿」的英文單字為何？", "accommodate (v.)。"],
+            ["動詞「吸引」的英文單字為何？", "appeal (v.) [peal = pull 拉]。"],
+            ["動詞「達到；達成」的英文單字為何？", "attain (v.) [at- = to；tain = hold 抓住目標]。"],
+            ["動詞「附上」的英文單字為何？", "attach (v.)。"],
+            ["單字 appreciate 除了「欣賞」與「感激」外，還有什麼商業含義？", "（貨幣）升值 (v.) [-preci = price 價錢]。"],
+            ["動詞「負擔得起；買得起」的英文單字為何？", "afford (v.)。"],
+            ["單字 annoy（使惱怒）是由哪一個單字演變而來的強調用法？", "noise (噪音) [-noy = noise]。"],
+            ["動詞「宣布」的英文單字為何？", "announce (v.) [-nounce = 說]。"],
+            ["單字 applaud（鼓掌）字源中的 -plaud 是什麼意思？", "-plod (爆炸)，意指拍手聲如爆炸般發出。"],
+            ["名詞「鼓掌」的英文單字為何？", "applause (n.)。"],
+            ["請翻譯片語：「一陣掌聲」。", "a (big) round of applause"],
+            ["動詞「出現；顯露」的英文單字為何？", "appear (v.)。"],
+            ["形容詞「明顯的」英文單字為何？", "apparent (adj.)。"],
+            ["動詞「任命；指派」的英文單字為何？", "appoint (v.) [意指用 point (點) 點到你去做事]。"],
+            ["單字 appointment 指的是哪一種約會？", "面會；正式約會 (n.) [指定某時間見面]。"],
+            ["動詞「集合」的英文單字為何？", "assemble (v.) [-sem = same，把相同的東西放在一起]。"],
+            ["名詞「集合；集會」的英文單字為何？", "assembly (n.)。"],
+            ["動詞「與...往來；聯想」的英文單字為何？", "associate (v.) [-soci = society 社會]。"],
+            ["動詞「確保；保證」的英文單字為何？", "assure (v.) [由 sure (確定的) 組成]。"],
+            ["動詞「嘗試」的英文單字為何？", "attempt (v.) [temp = 吸引，引誘你去嘗試]。"],
+            ["動詞「使...認識/熟悉」的英文單字為何？", "acquaint (v.) [-quanit = 知道]。"],
+            ["名詞「認識的人；點頭之交」的英文單字為何？", "acquaintance (n.)。"],
+            ["動詞「上升；攀爬上去」的英文單字為何？", "ascend (v.)。"],
+            ["動詞「使...適應」的英文單字為何？", "accustom (v.) [由 custom (習俗) 組成]。"],
+            ["根據字根原理，動詞 agree（同意）表示雙方處於什麼狀態？", "愉快 (grat/grac) 的狀態 [雙方都愉快才會同意]。"],
+            ["形容詞「愉快的；怡人的」英文單字為何？", "agreeable (adj.)。"],
+            ["動詞「惡化；病情加重」的英文單字為何？", "aggravate (v.) [ag- 強調 + grav 重]。"],
+            ["單字 autograph 中的 auto 代表「自己」，那麼其意思為何？", "親筆簽名 (n.) [自己寫上去的字]。"],
+            ["動詞「符合」的英文單字為何？", "accord (v.) [ac- = to；cord = 和弦，指聲音一致]。"],
+            ["副詞 accordingly 表示什麼樣的邏輯關係？", "因此 (adv.) [符合正常因果關係]。"]
+        ];
+
+        let index = 0;
+        let stats = {}; 
+        let currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+
+        const card = document.getElementById('card');
+        const feedback = document.getElementById('feedback');
+        const badgeFront = document.getElementById('badge-front');
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function updateDisplay() {
+            card.classList.remove('is-flipped');
+            setTimeout(() => {
+                const item = currentQueue[index];
+                document.getElementById('question').textContent = item.q;
+                document.getElementById('answer').textContent = item.a;
+                document.getElementById('counter').textContent = `${index + 1} / ${currentQueue.length}`;
+                document.getElementById('progress-fill').style.width = `${((index + 1) / currentQueue.length) * 100}%`;
+                
+                const vals = Object.values(stats);
+                document.getElementById('learned-stat').textContent = vals.filter(v => v === 'learned').length;
+                document.getElementById('wrong-stat').textContent = vals.filter(v => v === 'wrong').length;
+                document.getElementById('skip-stat').textContent = vals.filter(v => v === 'skipped').length;
+
+                const status = stats[item.origIdx];
+                badgeFront.className = 'badge';
+                if (status === 'learned') {
+                    badgeFront.classList.add('badge-correct', 'show');
+                    badgeFront.innerHTML = 'O';
+                } else if (status === 'wrong') {
+                    badgeFront.classList.add('badge-wrong', 'show');
+                    badgeFront.innerHTML = 'X';
+                } else if (status === 'skipped') {
+                    badgeFront.classList.add('badge-skipped', 'show');
+                    badgeFront.innerHTML = '→';
+                }
+            }, 150);
+        }
+
+        function triggerFeedback(type) {
+            let symbol = '';
+            let colorClass = '';
+            
+            if (type === 'learned') { symbol = 'O'; colorClass = 'text-green-500'; }
+            else if (type === 'wrong') { symbol = 'X'; colorClass = 'text-red-500'; }
+            else { symbol = '→'; colorClass = 'text-gray-400'; }
+
+            feedback.textContent = symbol;
+            feedback.className = `feedback-overlay animate-feedback ${colorClass}`;
+            
+            feedback.addEventListener('animationend', () => {
+                feedback.className = 'feedback-overlay';
+            }, { once: true });
+        }
+
+        function mark(type) {
+            const item = currentQueue[index];
+            stats[item.origIdx] = type;
+            triggerFeedback(type);
+            
+            setTimeout(() => {
+                if (index < currentQueue.length - 1) {
+                    index++;
+                    updateDisplay();
+                } else {
+                    finishSession();
+                }
+            }, 450);
+        }
+
+        function finishSession() {
+            const wrongIdxs = currentQueue.filter(d => stats[d.origIdx] === 'wrong').map(d => d.origIdx);
+            const skipIdxs = currentQueue.filter(d => stats[d.origIdx] === 'skipped').map(d => d.origIdx);
+            const needReview = [...new Set([...wrongIdxs, ...skipIdxs])];
+
+            if (needReview.length > 0) {
+                if (confirm(`本輪結束！\n不熟：${wrongIdxs.length} 題\n跳過：${skipIdxs.length} 題\n\n是否對這些題目進行複習？`)) {
+                    currentQueue = needReview.map(i => ({ q: allData[i][0], a: allData[i][1], origIdx: i }));
+                    index = 0;
+                    document.getElementById('current-mode').textContent = "複習模式";
+                    document.getElementById('current-mode').classList.replace('text-blue-500', 'text-red-500');
+                    updateDisplay();
+                    return;
+                }
+            } else {
+                alert("恭喜！全數通過單字測試！");
+            }
+            resetAll();
+        }
+
+        function resetAll() {
+            stats = {}; index = 0;
+            currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+            document.getElementById('current-mode').textContent = "精進模式";
+            document.getElementById('current-mode').classList.remove('text-red-500', 'text-purple-600');
+            document.getElementById('current-mode').classList.add('text-blue-500');
+            updateDisplay();
+        }
+
+        document.getElementById('shuffle').onclick = () => {
+            if (confirm("要打亂題目順序並重新開始嗎？")) {
+                stats = {}; 
+                index = 0;
+                currentQueue = shuffleArray(allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i })));
+                const modeTag = document.getElementById('current-mode');
+                modeTag.textContent = "隨機模式";
+                modeTag.className = "text-[10px] font-black text-purple-600 uppercase tracking-widest block mb-1";
+                updateDisplay();
+            }
+        };
+
+        card.onclick = () => card.classList.toggle('is-flipped');
+        document.getElementById('mark-correct').onclick = () => mark('learned');
+        document.getElementById('mark-wrong').onclick = () => mark('wrong');
+        document.getElementById('mark-skip').onclick = () => mark('skipped');
+        document.getElementById('next').onclick = () => { if (index < currentQueue.length - 1) { index++; updateDisplay(); } };
+        document.getElementById('prev').onclick = () => { if (index > 0) { index--; updateDisplay(); } };
+        document.getElementById('restart').onclick = () => { if(confirm("確定要重置所有進度嗎？")) resetAll(); };
+
+        updateDisplay();
+    </script>
+</body>
+</html>
